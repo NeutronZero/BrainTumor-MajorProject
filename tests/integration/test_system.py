@@ -117,6 +117,7 @@ def test_consistency_batched_matches_sequential(noise_img):
     from brain_tumor.inference import service as svc_mod
 
     svc = svc_mod.InferenceService.from_registry()
+    assert svc.clf is not None  # suite runs with classifier weights present
     base = Image.open(io.BytesIO(noise_img)).convert("RGB")
     got = svc.consistency(base)
     # Frozen sequential reference (pre-batching implementation).
@@ -213,8 +214,10 @@ def test_segment_endpoint_degraded_contract(noise_img):
     from brain_tumor.inference import service as svc_mod
 
     svc = svc_mod.InferenceService(classifier_ckpt=Path("none"), segmenter_ckpt=Path("none"))
+    import dependencies as deps_mod
+
     client = TestClient(api_main.app)
-    with patch.object(api_main, "_service", svc):
+    with patch.object(deps_mod, "_service", svc):
         r = _post(client, "/segment", noise_img)
     assert r.status_code == 200, r.status_code
     body = r.json()

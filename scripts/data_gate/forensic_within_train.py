@@ -103,7 +103,7 @@ def main() -> dict:
     ]
     for g in group_records:
         lines.append(
-            f"- {g['sha256'][:12]} x{g['multiplicity']} labels={g['labels']} "
+            f"- {str(g['sha256'])[:12]} x{g['multiplicity']} labels={g['labels']} "
             f"cross={g['also_in_test']} stems={g['stems']}"
         )
     (out / "forensic_within_train.md").write_text("\n".join(lines), encoding="utf-8")

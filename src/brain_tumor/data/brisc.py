@@ -71,8 +71,8 @@ class ClsDataset(Dataset):
     def __len__(self) -> int:
         return len(self.rows)
 
-    def __getitem__(self, i: int):
-        r = self.rows[i]
+    def __getitem__(self, index: int):
+        r = self.rows[index]
         img_path = _resolve_brisc_path(self.root, r["path"])
         img = _open_rgb(img_path)
         if self.transform:
@@ -120,9 +120,9 @@ class SegDataset(Dataset):
     def __len__(self) -> int:
         return len(self.pairs)
 
-    def __getitem__(self, i: int):
+    def __getitem__(self, index: int):
         from PIL import Image
-        img_p, m_p = self.pairs[i]
+        img_p, m_p = self.pairs[index]
         img = Image.open(img_p).convert("L")
         mask = Image.open(m_p).convert("L")
         if self.pair_transform:

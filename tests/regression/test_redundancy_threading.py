@@ -107,8 +107,9 @@ def test_streamlit_payload_bit_identical(svc):
     """build_payload (threaded) == manual composition of the same stages."""
     import app as streamlit_app
 
+    build = streamlit_app.build_payload  # ty: ignore[unresolved-attribute]
     img, raw = _img_and_raw()
-    payload = streamlit_app.build_payload(svc, raw)
+    payload = build(svc, raw)
 
     result = svc.analyze(img)
     manual = result.model_dump()

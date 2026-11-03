@@ -140,8 +140,8 @@ def main() -> int:
     from PIL import Image
 
     t0 = time.perf_counter()
-    torch.onnx.export(clf, torch.zeros(1, 3, 224, 224), str(onnx_dir / "cls.onnx"), dynamo=True)
-    torch.onnx.export(seg, torch.zeros(1, 1, 256, 256), str(onnx_dir / "seg.onnx"), dynamo=True)
+    torch.onnx.export(clf, (torch.zeros(1, 3, 224, 224),), str(onnx_dir / "cls.onnx"), dynamo=True)
+    torch.onnx.export(seg, (torch.zeros(1, 1, 256, 256),), str(onnx_dir / "seg.onnx"), dynamo=True)
     export_s = round(time.perf_counter() - t0, 1)
     print(f"exported in {export_s}s", flush=True)
 
@@ -172,7 +172,7 @@ def main() -> int:
     max_logit_diff, max_prob_diff = 0.0, 0.0
     for i, r in enumerate(val_rows):
         x = cls_tf(Image.open(root / r["path"]).convert("RGB")).unsqueeze(0).numpy()
-        logits = cls_sess.run(None, {cls_sess.get_inputs()[0].name: x})[0]
+        logits = np.asarray(cls_sess.run(None, {cls_sess.get_inputs()[0].name: x})[0])
         # Softmax/T in float64 numpy (matches torch float32 path to ~1e-7).
         P = _softmax_t(logits.astype(np.float64), T)[0]
         yp.append(int(P.argmax()))
@@ -185,7 +185,7 @@ def main() -> int:
     for i, (ip, mp) in enumerate(seg_pairs):
         ti, tm = seg_tf(Image.open(ip).convert("L"), Image.open(mp).convert("L"))
         x = ti.unsqueeze(0).numpy()
-        o = seg_sess.run(None, {seg_sess.get_inputs()[0].name: x})[0][0, 0]
+        o = np.asarray(seg_sess.run(None, {seg_sess.get_inputs()[0].name: x})[0])[0, 0]
         pr = 1 / (1 + np.exp(-o.astype(np.float64)))
         g = tm[0].numpy()
         binp, bing = pr > 0.5, g > 0.5
@@ -205,12 +205,16 @@ def main() -> int:
         if (i + 1) % 400 == 0:
             print(f"seg ort {i + 1}/785", flush=True)
     dice = float(np.mean(dice_l))
-    d1 = cls_sess.run(
-        None, {cls_sess.get_inputs()[0].name: np.zeros((1, 3, 224, 224), np.float32)}
-    )[0]
-    d2 = cls_sess.run(
-        None, {cls_sess.get_inputs()[0].name: np.zeros((1, 3, 224, 224), np.float32)}
-    )[0]
+    d1 = np.asarray(
+        cls_sess.run(
+            None, {cls_sess.get_inputs()[0].name: np.zeros((1, 3, 224, 224), np.float32)}
+        )[0]
+    )
+    d2 = np.asarray(
+        cls_sess.run(
+            None, {cls_sess.get_inputs()[0].name: np.zeros((1, 3, 224, 224), np.float32)}
+        )[0]
+    )
     deterministic = bool((d1 == d2).all())
 
     correctness = {
@@ -228,7 +232,10 @@ def main() -> int:
     def ort_classify(pil):
         x = cls_tf(pil.convert("RGB")).unsqueeze(0).numpy()
         P = _softmax_t(
-            cls_sess.run(None, {cls_sess.get_inputs()[0].name: x})[0].astype(np.float64), T
+            np.asarray(cls_sess.run(None, {cls_sess.get_inputs()[0].name: x})[0]).astype(
+                np.float64
+            ),
+            T,
         )[0]
         top2 = np.sort(P)[-2:]
         return int(P.argmax()), float(top2[1]), float(top2[1] - top2[0])
@@ -236,7 +243,7 @@ def main() -> int:
     def ort_segment(pil):
         ti, _ = seg_tf(pil.convert("L"), pil.convert("L"))
         x = ti.unsqueeze(0).numpy()
-        o = seg_sess.run(None, {seg_sess.get_inputs()[0].name: x})[0][0, 0]
+        o = np.asarray(seg_sess.run(None, {seg_sess.get_inputs()[0].name: x})[0])[0, 0]
         pr = 1 / (1 + np.exp(-o.astype(np.float64)))
         ow, oh = pil.size
         return extract(pr, (oh, ow))

@@ -23,7 +23,7 @@ import uuid
 from contextvars import ContextVar
 from functools import wraps
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import torch
@@ -32,7 +32,10 @@ from brain_tumor.classification.models import build_classifier
 from brain_tumor.contracts import (
     CANONICAL_CLASSES,
     BrainTumorResult,
+    ClassLabel,
     LocalizationResult,
+    SystemState,
+    WarningCode,
     derive_system_state,
 )
 from brain_tumor.localization.extract import extract
@@ -69,6 +72,31 @@ def set_request_id(req_id: str | None = None) -> str:
 
 
 _log = logging.getLogger("brain_tumor.inference")
+_log.setLevel(logging.INFO)
+if not logging.getLogger().handlers:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+
+
+def _validate_calibration(cal: dict) -> tuple[float, float, float]:
+    """Fail fast on tampered/nonsense calibration (availability + integrity).
+
+    T<=0 turns every classify() into ZeroDivisionError (500-DoS); negative T
+    or out-of-range taus silently invert triage. Values must be finite with
+    T>0 and taus in [0,1].
+    """
+    import math
+
+    try:
+        T, tau1, tau2 = float(cal["temperature"]), float(cal["tau1"]), float(cal["tau2"])
+    except (KeyError, TypeError, ValueError) as e:
+        raise RuntimeError(f"Invalid calibration values: {e}") from e
+    if not all(math.isfinite(v) for v in (T, tau1, tau2)):
+        raise RuntimeError("Invalid calibration values: non-finite T/tau1/tau2")
+    if T <= 0:
+        raise RuntimeError("Invalid calibration values: temperature must be > 0")
+    if not (0.0 <= tau1 <= 1.0 and 0.0 <= tau2 <= 1.0):
+        raise RuntimeError("Invalid calibration values: tau1/tau2 must be in [0,1]")
+    return T, tau1, tau2
 
 
 def _timed(label: str):
@@ -138,18 +166,31 @@ class InferenceService:
         self.classifier_ckpt = classifier_ckpt
         self.segmenter_ckpt = segmenter_ckpt
         root = Path(__file__).resolve().parents[3]
-        cal = json.loads((root / "outputs" / "CLS-001" / "calibration_frozen.json").read_text())
-        self.T, self.tau1, self.tau2 = cal["temperature"], cal["tau1"], cal["tau2"]
-        norm = json.loads((root / "outputs" / "SEG-001" / "metrics.json").read_text())["norm"]
+        cal_path = root / "outputs" / "CLS-001" / "calibration_frozen.json"
+        if not cal_path.exists():
+            raise RuntimeError(f"Calibration file missing: {cal_path.name}")
+        try:
+            cal = json.loads(cal_path.read_text())
+            self.T, self.tau1, self.tau2 = _validate_calibration(cal)
+        except (json.JSONDecodeError, KeyError, RuntimeError) as e:
+            raise RuntimeError(f"Invalid calibration file {cal_path.name}: {e}") from e
+        norm_path = root / "outputs" / "SEG-001" / "metrics.json"
+        if not norm_path.exists():
+            raise RuntimeError(f"Segmentation metrics file missing: {norm_path.name}")
+        try:
+            norm = json.loads(norm_path.read_text())["norm"]
+        except (json.JSONDecodeError, KeyError) as e:
+            raise RuntimeError(f"Invalid segmentation metrics file {norm_path.name}: {e}") from e
         self.seg_norm = norm
 
         self.clf = None
-        if _usable_ckpt(classifier_ckpt) is not None:
+        usable_clf = _usable_ckpt(classifier_ckpt)
+        if usable_clf is not None:
             clf = build_classifier("convnext_tiny")
             # weights_only=True: no pickle execution surface (own frozen file,
             # state_dict-only content — verified loadable under the restriction).
             clf.load_state_dict(
-                torch.load(classifier_ckpt, map_location=device, weights_only=True)["state"]
+                torch.load(usable_clf, map_location=device, weights_only=True)["state"]
             )
             clf.eval()
             clf.to(device)
@@ -157,10 +198,11 @@ class InferenceService:
         self.cls_tf = build_cls_transform(False)
 
         self.seg = None
-        if _usable_ckpt(segmenter_ckpt) is not None:
+        usable_seg = _usable_ckpt(segmenter_ckpt)
+        if usable_seg is not None:
             seg = UNet()
             seg.load_state_dict(
-                torch.load(segmenter_ckpt, map_location=device, weights_only=True)["state"]
+                torch.load(usable_seg, map_location=device, weights_only=True)["state"]
             )
             seg.eval()
             seg.to(device)
@@ -214,6 +256,7 @@ class InferenceService:
         }
 
     def _segment_prob(self, pil_gray) -> tuple[np.ndarray, int, int]:
+        assert self.seg is not None  # callers gate on segmentation_available
         ow, oh = pil_gray.size
         with torch.no_grad(), self._autocast():
             img_t = self.seg_tf(pil_gray, pil_gray)[0]
@@ -397,6 +440,7 @@ class InferenceService:
             return base64.b64encode(buf.getvalue()).decode()
 
         # Grad-CAM observer (FP32, hooks removed after use inside helper).
+        assert self.clf is not None  # analyze() above raises when unavailable
         x = self.cls_tf(base).unsqueeze(0).to(self.device)
         with torch.enable_grad():
             cam_small, target_name = gradcam_heatmap(
@@ -417,7 +461,9 @@ class InferenceService:
         if self.segmentation_available and payload["predicted_class"] != "notumor":
             prob, _, _ = self._segment_prob(gray)
             mask = (prob > SEG_THRESHOLD).astype("uint8") * 255
-            mask_full = np.asarray(_Image.fromarray(mask).resize((ow, oh), _Image.NEAREST))
+            mask_full = np.asarray(
+                _Image.fromarray(mask).resize((ow, oh), _Image.Resampling.NEAREST)
+            )
             vis = base.copy()
             d = _Draw.Draw(vis, "RGBA")
             if payload["localization"]["bbox"] is not None:
@@ -467,8 +513,11 @@ class InferenceService:
                 "segmentation_unavailable",
             }
             warnings.extend(w for w in s["warnings"] if w in allowed)
-        system_state = derive_system_state(
-            c["predicted_class"], c["classification_state"], seg_state, warnings
+        system_state = cast(
+            SystemState,
+            derive_system_state(
+                c["predicted_class"], c["classification_state"], seg_state, warnings
+            ),
         )
         return BrainTumorResult(
             predicted_class=c["predicted_class"],
@@ -477,7 +526,7 @@ class InferenceService:
             classification_state=c["classification_state"],
             segmentation_state=seg_state,
             localization=loc,
-            warnings=warnings,
+            warnings=cast(list[WarningCode], warnings),
             system_state=system_state,
         )
 
@@ -517,7 +566,7 @@ class InferenceService:
 
         results = []
         for i, pil in enumerate(pil_images):
-            pred = CLASSES[int(pred_indices[i])]
+            pred = cast(ClassLabel, CLASSES[int(pred_indices[i])])
             conf = float(confs[i])
             margin = float(margins[i])
             cls_state = "confident" if (conf >= self.tau1 and margin >= self.tau2) else "uncertain"
@@ -555,7 +604,9 @@ class InferenceService:
                 }
                 warnings.extend(w for w in s["warnings"] if w in allowed)
 
-            system_state = derive_system_state(pred, cls_state, seg_state, warnings)
+            system_state = cast(
+                SystemState, derive_system_state(pred, cls_state, seg_state, warnings)
+            )
             results.append(
                 BrainTumorResult(
                     predicted_class=pred,
@@ -564,7 +615,7 @@ class InferenceService:
                     classification_state=cls_state,
                     segmentation_state=seg_state,
                     localization=loc,
-                    warnings=warnings,
+                    warnings=cast(list[WarningCode], warnings),
                     system_state=system_state,
                 )
             )

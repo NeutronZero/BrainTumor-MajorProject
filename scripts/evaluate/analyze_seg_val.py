@@ -72,6 +72,7 @@ def main() -> int:
                 loc_ok["empty_null"] += 1
             else:
                 # Pydantic already enforced x1>x0, y1>y0; verify original-frame bounds.
+                assert loc.bbox is not None and loc.centroid is not None
                 x0, y0, x1, y1 = loc.bbox
                 assert 0 <= x0 < x1 <= ow and 0 <= y0 < y1 <= oh, "bbox outside original frame"
                 cx, cy = loc.centroid

@@ -161,7 +161,7 @@ def main(argv=None) -> int:
 
     def _empty_for(path: str, stem: str) -> bool:
         if stem in by_stem_seg:
-            return by_stem_seg[stem]["empty_pred"]
+            return bool(by_stem_seg[stem]["empty_pred"])
         if stem in live_cache:
             return live_cache[stem]
         # No seg pair (no_tumor-GT image with tumor prediction): run the UNet
@@ -179,11 +179,11 @@ def main(argv=None) -> int:
     dis, dis_by_cls, n_conf_tumor = 0, {}, 0
     sys_states = {}
     for c in records:
-        stem = Path(c["path"]).stem
+        stem = Path(str(c["path"])).stem
         tumor = c["pred"] != "notumor"
         if tumor and c["certain"]:
             n_conf_tumor += 1
-            if _empty_for(c["path"], stem):
+            if _empty_for(str(c["path"]), stem):
                 dis += 1
                 dis_by_cls[c["pred"]] = dis_by_cls.get(c["pred"], 0) + 1
                 st = "tumor_unlocalized"

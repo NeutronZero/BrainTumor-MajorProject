@@ -23,15 +23,41 @@ EXPECTED = {
 }
 
 
-def test_all_nine_endpoints_declare_response_model():
-    import main as api_main
+def _all_api_routes(app):
+    """Yield every APIRoute, resolving lazily-included routers.
+
+    FastAPI>=0.141 keeps `include_router` entries as _IncludedRouter
+    placeholders in app.routes (resolved internally at request time), so a
+    plain isinstance scan misses them. One-level recursion covers our
+    routers (which include no sub-routers); the getattr fallback keeps this
+    working if the placeholder type ever changes shape.
+    """
     from fastapi.routing import APIRoute
 
+    seen = set()
+
+    def _walk(routes):
+        for r in routes:
+            if isinstance(r, APIRoute):
+                if id(r) not in seen:
+                    seen.add(id(r))
+                    yield r
+                continue
+            orig = getattr(r, "original_router", None)
+            sub = getattr(orig, "routes", None) if orig is not None else None
+            if sub:
+                yield from _walk(sub)
+
+    return _walk(app.routes)
+
+
+def test_all_nine_endpoints_declare_response_model():
+    import main as api_main
+
     seen = {}
-    for r in api_main.app.routes:
-        if isinstance(r, APIRoute):
-            for m in r.methods - {"HEAD", "OPTIONS"}:
-                seen[(m, r.path)] = r.response_model
+    for r in _all_api_routes(api_main.app):
+        for m in r.methods - {"HEAD", "OPTIONS"}:
+            seen[(m, r.path)] = r.response_model
     for key in EXPECTED:
         assert key in seen, f"route missing: {key}"
         assert seen[key] is not None, f"no response_model on {key}"
@@ -43,13 +69,10 @@ def test_all_nine_endpoints_declare_response_model():
 
 def test_analyze_response_model_allows_absent_consistency():
     """consistency_probes=false omits top-level consistency — must be optional
-    AND serialize as absent (not null) to preserve the wire shape."""
+    AND serialize as absent     (not null) to preserve the wire shape."""
     import main as api_main
-    from fastapi.routing import APIRoute
 
-    analyze = next(
-        r for r in api_main.app.routes if isinstance(r, APIRoute) and r.path == "/analyze"
-    )
+    analyze = next(r for r in _all_api_routes(api_main.app) if r.path == "/analyze")
     model = analyze.response_model
     field = model.model_fields["consistency"]
     assert field.is_required() is False

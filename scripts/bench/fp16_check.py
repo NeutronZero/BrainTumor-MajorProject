@@ -62,6 +62,7 @@ def main() -> int:
         segmenter_ckpt=root / "checkpoints" / "SEG-001" / "best.pt",
         device=device,
     )
+    assert svc.clf is not None and svc.seg is not None, "both checkpoints required"
     manifest = load_manifest(root / "outputs" / "data_gate_0" / "project_manifest.csv")
     val_rows = [
         r

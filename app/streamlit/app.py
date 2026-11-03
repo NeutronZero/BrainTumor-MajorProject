@@ -14,15 +14,12 @@ segmentation branches, error envelopes, standing non-diagnosis footer.
 from __future__ import annotations
 
 import base64
+import html
 import io
-import sys
-from pathlib import Path
 
 import filetype
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-
-from brain_tumor.inference.service import InferenceService  # noqa: E402
+from brain_tumor.inference.service import InferenceService
 
 LIMIT_BYTES = 10 * 1024 * 1024
 # Round-3 audit parity with the API: 32MP decompression-bomb ceiling and a
@@ -83,8 +80,8 @@ def build_payload(svc: InferenceService, data: bytes) -> dict:
         payload["consistency"] = con
         payload["reliability"] = svc.reliability(img, raw=data, result=result, con=con, qual=qual)
         return payload
-    except Exception as e:  # noqa: BLE001 — never leak stack/paths
-        return {"error": "inference_failed", "detail": str(type(e).__name__)}
+    except Exception:  # noqa: BLE001 — never leak stack/paths/type names
+        return {"error": "inference_failed", "detail": "inference could not be completed"}
 
 
 def render_result(st, payload: dict, image_bytes: bytes | None = None) -> None:
@@ -145,11 +142,13 @@ def render_result(st, payload: dict, image_bytes: bytes | None = None) -> None:
 
 def _state_badge_html(system_state: str) -> str:
     color, glyph, label = _STATE_STYLE.get(system_state, ("#8B93A7", "●", system_state.upper()))
+    safe_glyph = html.escape(glyph)
+    safe_label = html.escape(label)
     return (
         f"<span style='display:inline-flex;align-items:center;gap:7px;"
         f"padding:5px 14px;border-radius:999px;border:1px solid {color}55;"
         f"background:{color}14;color:{color};font-size:0.78rem;font-weight:700;"
-        f"letter-spacing:0.08em'>{glyph} {label}</span>"
+        f"letter-spacing:0.08em'>{safe_glyph} {safe_label}</span>"
     )
 
 
@@ -158,14 +157,18 @@ def _observer_tile(label: str, value: str, detail: str, color: str) -> str:
         f"<span style='width:8px;height:8px;border-radius:50%;"
         f"background:{color};display:inline-block'></span>"
     )
+    safe_label = html.escape(label)
+    safe_value = html.escape(value)
+    safe_detail = html.escape(detail)
     return (
         f"<div style='border:1px solid #2A3140;border-radius:10px;padding:10px 14px;"
         f"background:#161B26'>"
         f"<div style='display:flex;align-items:center;gap:8px'>"
         f"{dot}<span style='font-size:0.68rem;letter-spacing:0.12em;"
-        f"color:#8B93A7;font-weight:700'>{label}</span></div>"
-        f"<div style='margin-top:4px;font-size:0.95rem;font-weight:600;color:#E8EDF4'>{value}</div>"
-        f"<div style='font-size:0.72rem;color:#8B93A7;margin-top:2px'>{detail}</div>"
+        f"color:#8B93A7;font-weight:700'>{safe_label}</span></div>"
+        f"<div style='margin-top:4px;font-size:0.95rem;font-weight:600;"
+        f"color:#E8EDF4'>{safe_value}</div>"
+        f"<div style='font-size:0.72rem;color:#8B93A7;margin-top:2px'>{safe_detail}</div>"
         f"</div>"
     )
 
@@ -225,24 +228,27 @@ def _render_result_card(st, payload: dict, image_bytes: bytes) -> None:
     with verdict_col:
         st.metric("Calibrated confidence", f"{payload['confidence']:.4f}")
         st.progress(min(max(payload["confidence"], 0.0), 1.0), text="confidence")
+        safe_pred = html.escape(str(payload["predicted_class"]))
+        safe_state = html.escape(str(payload["classification_state"]))
         st.markdown(
             f"<div style='margin-top:10px'>"
             f"<span style='font-size:0.68rem;letter-spacing:0.12em;color:#8B93A7;"
             f"font-weight:700'>PREDICTED CLASS</span><br>"
             f"<span style='font-size:1.35rem;font-weight:700;"
             f"color:{_CLASS_ACCENT.get(payload['predicted_class'], '#E8EDF4')}'>"
-            f"{payload['predicted_class']}</span>"
+            f"{safe_pred}</span>"
             f"<span style='color:#8B93A7;font-size:0.85rem'> · "
-            f"{payload['classification_state']}</span></div>",
+            f"{safe_state}</span></div>",
             unsafe_allow_html=True,
         )
         # class chips: accent bar + share per class (descriptive ordering)
         for cls, p in sorted(payload["probabilities"].items(), key=lambda kv: kv[1], reverse=True):
             accent = _CLASS_ACCENT.get(cls, "#8B93A7")
             pct = p * 100
+            safe_cls = html.escape(str(cls))
             st.markdown(
                 f"<div style='display:flex;align-items:center;gap:8px;margin:3px 0'>"
-                f"<span style='flex:0 0 84px;font-size:0.78rem;color:#8B93A7'>{cls}</span>"
+                f"<span style='flex:0 0 84px;font-size:0.78rem;color:#8B93A7'>{safe_cls}</span>"
                 f"<span style='flex:1;background:#232936;border-radius:3px;height:8px'>"
                 f"<span style='display:block;height:8px;width:{pct:.1f}%;"
                 f"background:{accent};border-radius:3px'></span></span>"
@@ -344,8 +350,8 @@ def _run_explain(st, svc, data: bytes, image_bytes: bytes) -> None:
 
         try:
             payload = svc.explain(Image.open(io.BytesIO(data)), raw=data)
-        except Exception as e:  # noqa: BLE001 — never leak stack/paths
-            st.error(f"**inference_failed** — {type(e).__name__}")
+        except Exception:  # noqa: BLE001 — never leak stack/paths/type names
+            st.error("**inference_failed** — inference could not be completed")
             st.caption(DISCLAIMER)
             return
     st.session_state["bt_explain"] = payload
@@ -450,4 +456,6 @@ if __name__ == "__main__":
         st.divider()
         st.caption(DISCLAIMER)
     except ImportError:
-        print("streamlit not installed")
+        import logging
+
+        logging.getLogger(__name__).error("streamlit not installed")

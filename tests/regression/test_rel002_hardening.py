@@ -47,11 +47,12 @@ def _post_batch(client, n, size_px=32, content_type="image/png"):
 def test_batch_over_file_count_rejected_413_pre_parse(client, monkeypatch):
     """> max files => 413; gate fires before any body read."""
     import main as api_main
+    from routers import classification as batch_router
 
     def _boom(file):
         raise AssertionError("body must not be read when file-count gate trips")
 
-    monkeypatch.setattr(api_main, "_read_bounded", _boom)
+    monkeypatch.setattr(batch_router, "_read_bounded", _boom)
     r = _post_batch(client, api_main._MAX_BATCH_FILES + 1)
     assert r.status_code == 413
     assert r.json()["error"] == "too_many_files"
@@ -70,11 +71,12 @@ def test_batch_at_file_count_limit_passes_validation(client):
 def test_batch_aggregate_bytes_rejected_413_pre_parse(client, monkeypatch):
     """Aggregate declared-size gate fires before full-body reads."""
     import main as api_main
+    from routers import classification as batch_router
 
     def _boom(file):
         raise AssertionError("body must not be read when aggregate-size gate trips")
 
-    monkeypatch.setattr(api_main, "_read_bounded", _boom)
+    monkeypatch.setattr(batch_router, "_read_bounded", _boom)
     limit = api_main._MAX_BATCH_AGGREGATE_BYTES
     n = 2
 
@@ -83,7 +85,7 @@ def test_batch_aggregate_bytes_rejected_413_pre_parse(client, monkeypatch):
         # two together exceed it while each stays under the per-file limit.
         return limit // 2 + 1
 
-    monkeypatch.setattr(api_main, "_upload_size", _fake_size)
+    monkeypatch.setattr(batch_router, "_upload_size", _fake_size)
     r = _post_batch(client, n)
     assert r.status_code == 413
     assert r.json()["error"] == "aggregate_too_large"
@@ -92,19 +94,22 @@ def test_batch_aggregate_bytes_rejected_413_pre_parse(client, monkeypatch):
 def test_batch_aggregate_pixels_rejected_during_decode(client, monkeypatch):
     """Aggregate decoded-pixel gate trips during decode, not after inference."""
 
-    import main as api_main
+    import dependencies as deps_mod
+    from routers import classification as batch_router
 
     calls = {"analyze_batch": 0}
-    original = api_main._service.analyze_batch
+    original = deps_mod._service.analyze_batch
 
     def _spy(*a, **kw):
         calls["analyze_batch"] += 1
         return original(*a, **kw)
 
-    monkeypatch.setattr(api_main._service, "analyze_batch", _spy)
+    monkeypatch.setattr(deps_mod._service, "analyze_batch", _spy)
     # Force the per-image decode to yield a large image so the aggregate
     # pixel budget trips while file/byte gates still pass.
-    monkeypatch.setattr(api_main, "_decode", lambda data: (Image.new("RGB", (4096, 4096)), None))
+    monkeypatch.setattr(
+        batch_router, "_decode", lambda data: (Image.new("RGB", (4096, 4096)), None)
+    )
     r = _post_batch(client, 4)
     assert r.status_code == 413
     assert r.json()["error"] == "aggregate_too_large"
@@ -146,7 +151,7 @@ def test_all_inference_endpoints_accounted_once_on_rejection(client):
     def _samples(endpoint):
         return sum(
             s.value
-            for s in api_main.INFERENCE_REQUESTS.collect()[0].samples
+            for s in list(api_main.INFERENCE_REQUESTS.collect())[0].samples
             if s.name == "inference_requests_total" and s.labels.get("endpoint") == endpoint
         )
 
@@ -172,7 +177,7 @@ def test_validation_rejection_is_counted_middleware_level(client):
     def _samples(endpoint):
         return sum(
             s.value
-            for s in api_main.INFERENCE_REQUESTS.collect()[0].samples
+            for s in list(api_main.INFERENCE_REQUESTS.collect())[0].samples
             if s.name == "inference_requests_total" and s.labels.get("endpoint") == endpoint
         )
 
@@ -187,7 +192,7 @@ def test_health_and_metrics_are_not_counted(client):
     import main as api_main
 
     def _total():
-        return sum(s.value for s in api_main.INFERENCE_REQUESTS.collect()[0].samples)
+        return sum(s.value for s in list(api_main.INFERENCE_REQUESTS.collect())[0].samples)
 
     before = _total()
     assert client.get("/health").status_code == 200

@@ -119,8 +119,8 @@ def main() -> int:
         )
     (out / "per_case_test.json").write_text(json.dumps(per_case))
 
-    Y = np.array([CLASSES.index(c["true"]) for c in per_case])
-    EP = np.array([CLASSES.index(c["eval_pred"]) for c in per_case])
+    Y = np.array([CLASSES.index(str(c["true"])) for c in per_case])
+    EP = np.array([CLASSES.index(str(c["eval_pred"])) for c in per_case])
     FL = np.array([c["flagged"] for c in per_case])
     CC = np.array([c["clean_certain"] for c in per_case])
     clean_ok = np.array([c["clean_correct"] for c in per_case])
@@ -131,7 +131,7 @@ def main() -> int:
         return round(float(FL[m].mean()), 6) if m.any() else None
 
     val = json.loads((out / "unc001.json").read_text())
-    cp_idx = np.array([CLASSES.index(c["clean_pred"]) for c in per_case])
+    cp_idx = np.array([CLASSES.index(str(c["clean_pred"])) for c in per_case])
     agree_counts = (probe_pred == cp_idx[:, None]).sum(1)
     rep = {
         "N": len(per_case),
@@ -167,10 +167,10 @@ def main() -> int:
         "note": "no re-cut; outcome accepted as observed",
     }
     for i, c in enumerate(CLASSES):
-        m = i == Y
+        m = np.asarray(i == Y)
         rep["by_class"][c] = {
             "n": int(m.sum()),
-            "eval_errors": int((m & eval_err).sum()),
+            "eval_errors": int((m & np.asarray(eval_err)).sum()),
             "detection_rate": rate(m & eval_err),
             "false_alert_rate": rate(m & clean_ok),
         }

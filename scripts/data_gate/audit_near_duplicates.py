@@ -13,11 +13,15 @@ IMG_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}
 
 
 def _ahash(p: Path):
+    from collections.abc import Iterable
+    from typing import cast
+
     from PIL import Image
 
     with Image.open(p) as im:
         g = im.convert("L").resize((8, 8))
-        px = list(g.getdata())
+        # PIL stub types ImagingCore as non-Iterable; it is a flat pixel sequence.
+        px = list(cast(Iterable[int], g.getdata()))
         avg = sum(px) / len(px)
         return "".join("1" if v > avg else "0" for v in px)
 

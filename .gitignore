@@ -1,6 +1,12 @@
 __pycache__/
 *.pyc
 .venv/
+.venv-rel002/
+.env
+.env.*
+!.env.example
+# Playwright MCP run-state (timestamped console/page snapshots, local only).
+.playwright-mcp/
 # Streamlit theme/upload config IS part of the REL-002 UI surface (tracked);
 # other .streamlit/ state stays local.
 .streamlit/*

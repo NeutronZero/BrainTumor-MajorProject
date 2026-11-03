@@ -12,7 +12,7 @@ def _torch_amp_autocast(device_type: str = "cuda"):
 
         if hasattr(torch, "amp") and hasattr(torch.amp, "autocast"):
             return torch.amp.autocast(device_type)
-        return torch.cuda.amp.autocast()
+        return torch.cuda.amp.autocast()  # ty: ignore[deprecated] — torch<2.3 fallback
     except Exception:
         return nullcontext()
 
@@ -37,7 +37,7 @@ def make_grad_scaler(enabled: bool = True):
             return None
         if hasattr(torch, "amp") and hasattr(torch.amp, "GradScaler"):
             return torch.amp.GradScaler("cuda", enabled=True)
-        return torch.cuda.amp.GradScaler(enabled=True)
+        return torch.cuda.amp.GradScaler(enabled=True)  # ty: ignore[deprecated] — torch<2.3 fallback
     except Exception:
         return None
 

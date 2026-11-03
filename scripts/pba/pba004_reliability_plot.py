@@ -86,7 +86,7 @@ def main() -> int:
     assert len(rep4["confident_but_wrong"]) == 2, "CBW must be 2 (certain errors only)"
     assert len(test) == ev["cls_primary"]["n"] == 1000
 
-    nonempty = [b for b in plot_bins if b["n"] > 0]
+    nonempty = [b for b in plot_bins if float(b["n"] or 0) > 0]
     centers = np.array([b["mean_confidence"] for b in nonempty])
     accs = np.array([b["accuracy"] for b in nonempty])
     ns = np.array([b["n"] for b in nonempty])

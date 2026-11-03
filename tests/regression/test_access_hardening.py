@@ -238,7 +238,7 @@ def test_401_still_counted_as_one_observation(client, token_env):
     def _samples(endpoint):
         return sum(
             s.value
-            for s in api_main.INFERENCE_REQUESTS.collect()[0].samples
+            for s in list(api_main.INFERENCE_REQUESTS.collect())[0].samples
             if s.name == "inference_requests_total" and s.labels.get("endpoint") == endpoint
         )
 
@@ -257,7 +257,7 @@ def test_auth_middleware_registered_before_requestid():
     RequestID outermost."""
     import main as api_main
 
-    names = [m.cls.__name__ for m in api_main.app.user_middleware]
+    names = [getattr(m.cls, "__name__", "?") for m in api_main.app.user_middleware]
     assert names.index("AuthRateLimitMiddleware") > names.index("RequestIDMiddleware")
     stack_names = []
     node = api_main.app.middleware_stack

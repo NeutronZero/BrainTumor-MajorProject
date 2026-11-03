@@ -22,3 +22,10 @@ reports/
 # Docs/plans are not needed at runtime.
 docs/
 *.md
+
+# Secrets must never be baked into the image.
+.env
+.env.*
+kaggle.json
+*.pem
+.streamlit/secrets.toml

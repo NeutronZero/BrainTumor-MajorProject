@@ -78,7 +78,7 @@ def upsample_cam(cam: np.ndarray, size: tuple[int, int]) -> np.ndarray:
 
     return (
         np.asarray(
-            Image.fromarray((cam * 255).astype("uint8")).resize(size, Image.BILINEAR),
+            Image.fromarray((cam * 255).astype("uint8")).resize(size, Image.Resampling.BILINEAR),
             dtype=np.float32,
         )
         / 255.0

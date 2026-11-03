@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 os.environ.setdefault("OMP_NUM_THREADS", "1")  # silence torchrun-style OMP blocks (prior A4)
 
@@ -69,7 +70,9 @@ def main() -> int:
     manifest = load_manifest(root / "outputs" / "data_gate_0" / "project_manifest.csv")
 
     mean, std = (0.5, 0.25) if args.smoke else seg_stats(root, manifest)
-    kw = dict(image_size=cfg.get("image_size", 256), mean=mean, std=std)
+    kw: dict[str, Any] = dict(
+        image_size=int(cfg.get("image_size", 256)), mean=mean, std=std
+    )
 
     def _loader(split: str, train: bool, bs: int):
         ds = SegDataset(root, manifest, split, pair_transform=build_seg_pair_transform(train, **kw))

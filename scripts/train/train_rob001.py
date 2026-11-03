@@ -16,6 +16,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 
@@ -77,15 +78,21 @@ def main() -> int:
 
     mean, std = (0.5, 0.25) if args.smoke else seg_stats(root, manifest)
     aug = cfg.get("augmentation", {})
-    kw = dict(image_size=cfg.get("image_size", 256), mean=mean, std=std)
+    kw: dict[str, Any] = dict(
+        image_size=int(cfg.get("image_size", 256)), mean=mean, std=std
+    )
     kw_train = dict(kw, gauss_noise_sigma=float(aug.get("gauss_noise_sigma", 0.0)))
 
     def _loader(split: str, train: bool, bs: int):
+        tkw = dict(kw, gauss_noise_sigma=float(aug.get("gauss_noise_sigma", 0.0))) if train else kw
         ds = SegDataset(
             root,
             manifest,
             split,
-            pair_transform=build_seg_pair_transform(train, **(kw_train if train else kw)),
+            pair_transform=build_seg_pair_transform(
+                train, image_size=int(tkw["image_size"]), mean=tkw["mean"], std=tkw["std"],
+                **{k: v for k, v in tkw.items() if k not in ("image_size", "mean", "std")},
+            ),
         )
         if args.subset or args.smoke:
             ds.pairs = ds.pairs[: args.subset or 32]

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -43,7 +44,9 @@ def main() -> int:
     (out / "per_case_val.json").write_text(json.dumps(val))
     (out / "per_case_test.json").write_text(json.dumps(test))
 
-    rep = {"frozen": {"T": T, "tau1": t1, "tau2": t2}, "n_val": len(val), "n_test": len(test)}
+    rep: dict[str, Any] = {
+        "frozen": {"T": T, "tau1": t1, "tau2": t2}, "n_val": len(val), "n_test": len(test)
+    }
     for tag, cases in (("val", val), ("test", test)):
         P = np.array([c["probs"] for c in cases])
         Y = np.array([CLASSES.index(c["true"]) for c in cases])
@@ -79,7 +82,7 @@ def main() -> int:
                 c: {
                     "mean": round(float(conf[i == Y].mean()), 4),
                     "std": round(float(conf[i == Y].std()), 4),
-                    "n": int((i == Y).sum()),
+                    "n": int(np.count_nonzero(Y == i)),
                 }
                 for i, c in enumerate(CLASSES)
             },

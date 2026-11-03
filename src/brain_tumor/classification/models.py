@@ -53,11 +53,23 @@ def build_classifier(name: str, n_classes: int = 4, pretrained: bool = False):
     import torch.nn as nn
 
     if name == "resnet50":
-        model.fc = nn.Linear(model.fc.in_features, n_classes)
+        fc = model.fc
+        assert isinstance(fc, nn.Linear)  # torchvision head shape
+        model.fc = nn.Linear(fc.in_features, n_classes)
     elif name == "densenet121":
-        model.classifier = nn.Linear(model.classifier.in_features, n_classes)
+        head = model.classifier
+        assert isinstance(head, nn.Linear)  # torchvision head shape
+        model.classifier = nn.Linear(head.in_features, n_classes)
     elif name == "efficientnet_b0":
-        model.classifier[-1] = nn.Linear(model.classifier[-1].in_features, n_classes)
+        seq = model.classifier
+        assert isinstance(seq, nn.Sequential)  # torchvision head shape
+        last = seq[-1]
+        assert isinstance(last, nn.Linear)
+        seq[-1] = nn.Linear(last.in_features, n_classes)
     else:  # convnext_tiny: classifier = [LayerNorm, Flatten, Linear]
-        model.classifier[-1] = nn.Linear(model.classifier[-1].in_features, n_classes)
+        seq = model.classifier
+        assert isinstance(seq, nn.Sequential)  # torchvision head shape
+        last = seq[-1]
+        assert isinstance(last, nn.Linear)
+        seq[-1] = nn.Linear(last.in_features, n_classes)
     return model

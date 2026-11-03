@@ -191,6 +191,7 @@ def main() -> int:
     pr = np.zeros((100, 100))
     pr[20:40, 30:60] = 0.9
     loc, _ = extract(pr, (100, 100))
+    assert loc.centroid is not None
     check(
         "extract_geometry",
         (

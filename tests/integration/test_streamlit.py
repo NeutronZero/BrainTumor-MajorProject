@@ -35,7 +35,8 @@ def _svc():
 
 def test_payload_complete_fields():
     img = _png(_rng.rand(256, 256) * 255)
-    p = streamlit_app.build_payload(_svc(), img)
+    build = streamlit_app.build_payload  # ty: ignore[unresolved-attribute]
+    p = build(_svc(), img)
     assert "error" not in p
     for k in (
         "predicted_class",
@@ -58,11 +59,14 @@ def test_payload_complete_fields():
 
 def test_payload_error_envelope():
     svc = _svc()
-    assert streamlit_app.build_payload(svc, b"x" * (11 * 1024 * 1024))["error"] == "file_too_large"
-    assert streamlit_app.build_payload(svc, b"not-an-image")["error"] == "undecodable_image"
+    build = streamlit_app.build_payload  # ty: ignore[unresolved-attribute]
+    assert build(svc, b"x" * (11 * 1024 * 1024))["error"] == "file_too_large"
+    assert build(svc, b"not-an-image")["error"] == "undecodable_image"
 
 
 def test_render_branches():
+    render = streamlit_app.render_result  # ty: ignore[unresolved-attribute]
+
     class _St:
         def __init__(self):
             self.calls = []
@@ -83,10 +87,10 @@ def test_render_branches():
             return _rec
 
     st = _St()
-    streamlit_app.render_result(st, {"error": "inference_failed", "detail": "X"})
+    render(st, {"error": "inference_failed", "detail": "X"})
     assert "error" in st.calls
     st2 = _St()
-    streamlit_app.render_result(
+    render(
         st2,
         {
             "predicted_class": "notumor",

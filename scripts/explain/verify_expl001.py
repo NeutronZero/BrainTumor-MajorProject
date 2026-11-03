@@ -35,6 +35,7 @@ def main() -> int:
     out = root / "outputs" / "EXPL-001"
     out.mkdir(parents=True, exist_ok=True)
     svc = InferenceService.from_registry()
+    assert svc.clf is not None, "classifier weights required for EXPL-001 verification"
     name, _ = resolve_target_layer(svc.clf)
     rng = np.random.RandomState(41)
     buf = io.BytesIO()

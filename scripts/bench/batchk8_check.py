@@ -96,6 +96,7 @@ def main() -> int:
     amp = torch.autocast(device_type="cuda", dtype=torch.float16)
 
     # ---- untouched-path reconfirmation (expect exact match) ----
+    assert svc.clf is not None, "classifier weights required"
     with amp, torch.no_grad():
         yp, yt = [], []
         for i, r in enumerate(val_rows):
@@ -106,6 +107,7 @@ def main() -> int:
     norm = json.loads((root / "outputs" / "SEG-001" / "metrics.json").read_text())["norm"]
     seg_tf = build_seg_pair_transform(False, mean=norm["mean"], std=norm["std"])
     seg_pairs = SegDataset(root, manifest, "val").pairs
+    assert svc.seg is not None, "segmenter weights required"
     with amp, torch.no_grad():
         dl = []
         for ip, mp in seg_pairs:

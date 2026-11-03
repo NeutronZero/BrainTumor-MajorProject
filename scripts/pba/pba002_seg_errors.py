@@ -110,8 +110,8 @@ def main() -> int:
         },
         "empty_pred": sum(1 for c in cases if c["empty_pred"]),
         "multi": sum(1 for c in cases if c["multi"]),
-        "worst_10": sorted(cases, key=lambda c: c["dice"])[:10],
-        "best_3": sorted(cases, key=lambda c: c["dice"])[-3:],
+        "worst_10": sorted(cases, key=lambda c: float(c["dice"] or 0.0))[:10],
+        "best_3": sorted(cases, key=lambda c: float(c["dice"] or 0.0))[-3:],
         "localization_failures": [
             c["stem"]
             for c in cases

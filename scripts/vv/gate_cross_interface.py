@@ -51,7 +51,9 @@ def main() -> int:
         files={"file": ("t.png", raw, "image/png")},
         params={"consistency_probes": False},
     ).json()
-    c = streamlit_app.build_payload(svc, raw)
+    # streamlit_app is loaded from app/ via sys.path shim (namespace package)
+    build_payload = streamlit_app.build_payload  # ty: ignore[unresolved-attribute]
+    c = build_payload(svc, raw)
 
     norm = lambda d: {
         k: (tuple(v) if isinstance(v, (list, tuple)) else v) for k, v in ((k, d[k]) for k in FIELDS)

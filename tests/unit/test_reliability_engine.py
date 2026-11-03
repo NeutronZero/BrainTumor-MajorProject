@@ -6,6 +6,7 @@ live meningioma observation; the review fixture mirrors the empty-seg case.
 
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from brain_tumor.reliability.engine import reliability_report  # noqa: E402
@@ -31,7 +32,7 @@ def test_stable_all_good():
 
 
 def test_review_each_failure_mode():
-    base = dict(
+    base: dict[str, Any] = dict(
         classification={
             "predicted_class": "glioma",
             "confidence": 0.99,

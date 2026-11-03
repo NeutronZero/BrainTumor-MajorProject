@@ -103,8 +103,8 @@ def apply_perturb(img, spec: dict, idx: int):
 
         w, h = img.size
         s = spec["params"]["scale"]
-        small = img.resize((max(int(w * s), 1), max(int(h * s), 1)), _I.BILINEAR)
-        return small.resize((w, h), _I.BILINEAR)
+        small = img.resize((max(int(w * s), 1), max(int(h * s), 1)), _I.Resampling.BILINEAR)
+        return small.resize((w, h), _I.Resampling.BILINEAR)
     raise ValueError(pid)
 
 

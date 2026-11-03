@@ -66,6 +66,14 @@ skip-magic-trailing-comma = false
 "app/streamlit/app.py" = ["T20"]
 "src/brain_tumor/classification/calibrate.py" = ["T20"]
 
+[tool.ty.environment]
+# Mirror the runtime layout (pytest pythonpath + uvicorn --app-dir) so `ty
+# check` resolves the same first-party roots instead of reporting
+# unresolved-import on every sys.path/--app-dir import. scripts/pba and
+# scripts/data_gate hold sibling modules (`common`, pba003_robustness)
+# resolved by cwd when those scripts run as entry points.
+extra-paths = ["src", "scripts", "app/api", "scripts/pba", "scripts/data_gate"]
+
 [tool.pyright]
 # Align analysis with the COMMITTED tree: the local-only modules below are
 # gitignored (never present in CI), so excluding them keeps a developer's
