@@ -23,9 +23,11 @@ def _enum_name(name: str) -> str:
 
 def state_for_ckpt(model):
     """Strip DataParallel `.module` prefix on save (prior B8 lesson)."""
-    from brain_tumor.utils.engine import _state_for_ckpt
+    import torch.nn as nn
 
-    return _state_for_ckpt(model)
+    if isinstance(model, nn.DataParallel):
+        return model.module.state_dict()
+    return model.state_dict()
 
 
 def build_classifier(name: str, n_classes: int = 4, pretrained: bool = False):
@@ -54,21 +56,21 @@ def build_classifier(name: str, n_classes: int = 4, pretrained: bool = False):
 
     if name == "resnet50":
         fc = model.fc
-        assert isinstance(fc, nn.Linear)  # torchvision head shape
+        assert isinstance(fc, nn.Linear)
         model.fc = nn.Linear(fc.in_features, n_classes)
     elif name == "densenet121":
         head = model.classifier
-        assert isinstance(head, nn.Linear)  # torchvision head shape
+        assert isinstance(head, nn.Linear)
         model.classifier = nn.Linear(head.in_features, n_classes)
     elif name == "efficientnet_b0":
         seq = model.classifier
-        assert isinstance(seq, nn.Sequential)  # torchvision head shape
+        assert isinstance(seq, nn.Sequential)
         last = seq[-1]
         assert isinstance(last, nn.Linear)
         seq[-1] = nn.Linear(last.in_features, n_classes)
-    else:  # convnext_tiny: classifier = [LayerNorm, Flatten, Linear]
+    else:
         seq = model.classifier
-        assert isinstance(seq, nn.Sequential)  # torchvision head shape
+        assert isinstance(seq, nn.Sequential)
         last = seq[-1]
         assert isinstance(last, nn.Linear)
         seq[-1] = nn.Linear(last.in_features, n_classes)

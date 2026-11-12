@@ -30,3 +30,13 @@ def load_yaml(path: Path) -> dict:
 def load_config_with_hash(path: Path) -> tuple[dict, str]:
     cfg = load_yaml(path)
     return cfg, sha256_dict(cfg)
+
+
+def get_project_root(anchor: Path | None = None) -> Path:
+    """Find repository root by walking up to find pyproject.toml or .git."""
+    cur = (anchor or Path(__file__)).resolve()
+    base = cur.parent if cur.is_file() else cur
+    for parent in [base] + list(base.parents):
+        if (parent / "pyproject.toml").exists() or (parent / ".git").exists():
+            return parent
+    return base

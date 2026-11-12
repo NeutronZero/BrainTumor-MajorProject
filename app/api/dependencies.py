@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from PIL import ImageFile
 
 from brain_tumor.inference.service import get_request_id
+from brain_tumor.quality.gate import MAX_BYTES as _LIMIT, _MAX_PIXELS
 
 ImageFile.LOAD_TRUNCATED_IMAGES = False
 
@@ -42,8 +43,6 @@ API_DISCLAIMER = (
 )
 
 _ALLOWED = ("image/jpeg", "image/png", "image/bmp", "image/tiff")
-_LIMIT = 10 * 1024 * 1024
-_MAX_PIXELS = 32_000_000
 
 _MAX_BATCH_FILES = 8
 _MAX_BATCH_AGGREGATE_BYTES = 32 * 1024 * 1024

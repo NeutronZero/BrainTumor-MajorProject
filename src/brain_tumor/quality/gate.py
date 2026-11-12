@@ -34,13 +34,9 @@ _ALLOWED_MIME = {"image/jpeg", "image/png", "image/bmp", "image/tiff"}
 _MAX_PIXELS = 32_000_000
 
 
-def _reasons() -> list[str]:
-    return []
-
-
 def assess(data: bytes) -> dict:
     """Assess raw upload bytes. Returns {verdict, failed: [codes], facts}."""
-    failed = _reasons()
+    failed: list[str] = []
     facts: dict = {"n_bytes": len(data)}
     if len(data) > MAX_BYTES:
         failed.append("Q08_size_limit")
@@ -49,7 +45,6 @@ def assess(data: bytes) -> dict:
     kind = filetype.guess(data[:261])
     if kind is None or kind.mime not in _ALLOWED_MIME:
         failed.append("Q10_mime_mismatch")
-        # Don't return early; continue to collect other quality facts
     try:
         from PIL import Image
 

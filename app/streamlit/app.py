@@ -20,13 +20,8 @@ import io
 import filetype
 
 from brain_tumor.inference.service import InferenceService
+from brain_tumor.quality.gate import MAX_BYTES as LIMIT_BYTES, _ALLOWED_MIME, _MAX_PIXELS
 
-LIMIT_BYTES = 10 * 1024 * 1024
-# Round-3 audit parity with the API: 32MP decompression-bomb ceiling and a
-# positive-mismatch MIME sniff (known non-image signatures are rejected here;
-# unidentifiable bytes fall through to PIL and surface as undecodable_image).
-_MAX_PIXELS = 32_000_000
-_ALLOWED_MIME = {"image/jpeg", "image/png", "image/bmp", "image/tiff"}
 DISCLAIMER = (
     "Engineering prototype output — not a medical diagnosis. "
     "Not a certified medical device; never use for clinical "

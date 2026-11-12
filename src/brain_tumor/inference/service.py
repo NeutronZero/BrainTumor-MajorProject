@@ -29,6 +29,7 @@ import numpy as np
 import torch
 
 from brain_tumor.classification.models import build_classifier
+from brain_tumor.config import get_project_root
 from brain_tumor.contracts import (
     CANONICAL_CLASSES,
     BrainTumorResult,
@@ -43,6 +44,7 @@ from brain_tumor.preprocessing.pipeline import (
     build_cls_transform,
     build_seg_pair_transform,
 )
+from brain_tumor.registry import ModelRegistry
 from brain_tumor.segmentation.unet import UNet
 
 CLASSES = CANONICAL_CLASSES
@@ -53,6 +55,13 @@ CONSISTENCY_SIGMA = 0.05
 # Referenced by the explain() overlay so the visualization cannot drift from
 # extract()'s default.
 SEG_THRESHOLD = 0.5
+_ALLOWED_WARNINGS: frozenset[str] = frozenset({
+    "segmentation_empty",
+    "low_confidence",
+    "multiple_components",
+    "oversized_component_filtered",
+    "segmentation_unavailable",
+})
 
 # Request ID propagation (set by API middleware / Streamlit)
 _request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
@@ -161,11 +170,12 @@ class InferenceService:
         classifier_ckpt: Path | None = None,
         segmenter_ckpt: Path | None = None,
         device: str = "cpu",
+        project_root: Path | None = None,
     ):
         self.device = device
         self.classifier_ckpt = classifier_ckpt
         self.segmenter_ckpt = segmenter_ckpt
-        root = Path(__file__).resolve().parents[3]
+        root = project_root or get_project_root()
         cal_path = root / "outputs" / "CLS-001" / "calibration_frozen.json"
         if not cal_path.exists():
             raise RuntimeError(f"Calibration file missing: {cal_path.name}")
@@ -215,12 +225,14 @@ class InferenceService:
 
     @classmethod
     def from_registry(cls, project_root: Path | None = None) -> InferenceService:
-        root = project_root or Path(__file__).resolve().parents[3]
-        clf = root / "checkpoints" / "CLS-001" / "best.pt"
-        seg = root / "checkpoints" / "SEG-001" / "best.pt"
+        root = project_root or get_project_root()
+        reg = ModelRegistry.default(root)
+        clf = reg.get("classifier").checkpoint
+        seg = reg.get("segmenter").checkpoint
         return cls(
             classifier_ckpt=clf if clf.exists() else None,
             segmenter_ckpt=seg if seg.exists() else None,
+            project_root=root,
         )
 
     def _autocast(self):
@@ -505,14 +517,7 @@ class InferenceService:
             seg_state, loc = s["segmentation_state"], s["localization"]
             if seg_state == "empty":
                 warnings.append("segmentation_empty")
-            allowed = {
-                "segmentation_empty",
-                "low_confidence",
-                "multiple_components",
-                "oversized_component_filtered",
-                "segmentation_unavailable",
-            }
-            warnings.extend(w for w in s["warnings"] if w in allowed)
+            warnings.extend(w for w in s["warnings"] if w in _ALLOWED_WARNINGS)
         system_state = cast(
             SystemState,
             derive_system_state(
@@ -546,7 +551,6 @@ class InferenceService:
 
         from PIL import Image as _Image
 
-        # Preprocess all images for classification
         cls_tensors = []
         pil_images = []
         for img in images:
@@ -554,7 +558,6 @@ class InferenceService:
             pil_images.append(pil.convert("RGB"))
             cls_tensors.append(self.cls_tf(pil.convert("RGB")))
 
-        # Batch classification
         cls_batch = torch.stack(cls_tensors).to(self.device)
         with torch.no_grad(), self._autocast():
             logits = self.clf(cls_batch) / self.T
@@ -590,19 +593,11 @@ class InferenceService:
                 )
                 warnings.append("segmentation_unavailable")
             else:
-                # Segment this image (could be batched too for optimization)
                 s = self.segment(pil)
                 seg_state, loc = s["segmentation_state"], s["localization"]
                 if seg_state == "empty":
                     warnings.append("segmentation_empty")
-                allowed = {
-                    "segmentation_empty",
-                    "low_confidence",
-                    "multiple_components",
-                    "oversized_component_filtered",
-                    "segmentation_unavailable",
-                }
-                warnings.extend(w for w in s["warnings"] if w in allowed)
+                warnings.extend(w for w in s["warnings"] if w in _ALLOWED_WARNINGS)
 
             system_state = cast(
                 SystemState, derive_system_state(pred, cls_state, seg_state, warnings)

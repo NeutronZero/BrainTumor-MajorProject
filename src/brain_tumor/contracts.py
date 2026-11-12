@@ -37,6 +37,8 @@ WarningCode = Literal[
 ]
 
 CANONICAL_CLASSES: tuple[str, ...] = ("glioma", "meningioma", "pituitary", "notumor")
+CLASS_TO_IDX: dict[str, int] = {c: i for i, c in enumerate(CANONICAL_CLASSES)}
+IDX_TO_CLASS: dict[int, str] = {i: c for i, c in enumerate(CANONICAL_CLASSES)}
 
 # Localization frozen schema (§48-49 + freeze #3)
 LOCALIZATION_SCHEMA = {

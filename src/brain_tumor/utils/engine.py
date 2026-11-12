@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from brain_tumor.classification.models import state_for_ckpt as _state_for_ckpt
 from brain_tumor.utils.amp import autocast_if_cuda, make_grad_scaler
 
 
@@ -39,15 +40,6 @@ def _rng_states() -> dict:
 def _params_finite(model) -> bool:
     with torch.no_grad():
         return all(torch.isfinite(p).all().item() for p in model.parameters())
-
-
-def _state_for_ckpt(model):
-    """Strip DataParallel `.module` prefix on save (prior B8 lesson)."""
-    import torch.nn as nn
-
-    if isinstance(model, nn.DataParallel):
-        return model.module.state_dict()
-    return model.state_dict()
 
 
 def fit(

@@ -8,8 +8,7 @@ from pathlib import Path
 import torch
 from torch.utils.data import Dataset
 
-CLASS_TO_IDX = {"glioma": 0, "meningioma": 1, "pituitary": 2, "notumor": 3}
-IDX_TO_CLASS = {v: k for k, v in CLASS_TO_IDX.items()}
+from brain_tumor.contracts import CLASS_TO_IDX, IDX_TO_CLASS
 
 
 REQUIRED_COLUMNS = {"path", "sha256", "population", "class",

@@ -28,6 +28,8 @@ from prometheus_client import Counter, Histogram, generate_latest
 from pydantic import BaseModel, ConfigDict
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from brain_tumor.config import get_project_root, sha256_file
+
 _log = logging.getLogger("brain_tumor.api")
 
 INFERENCE_REQUESTS = Counter(
@@ -254,7 +256,7 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         return response
 
 
-_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+_PROJECT_ROOT = get_project_root()
 _INTEGRITY_FILES = {
     "clf_checkpoint": "checkpoints/CLS-001/best.pt",
     "seg_checkpoint": "checkpoints/SEG-001/best.pt",
@@ -269,11 +271,7 @@ def _sha256_file(path: str | Path) -> str | None:
     full = _PROJECT_ROOT / path
     if not full.exists():
         return None
-    h = hashlib.sha256()
-    with full.open("rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    return sha256_file(full)
 
 
 def _integrity_report() -> dict[str, str | None]:

@@ -37,16 +37,16 @@ Runtime here: torch 2.13.0+cpu; python 3.14.7.
 - `outputs/SYSINT/batchk8_check.json` `bdcad54122e297d18e9aa7172963361c8cf1f685cc76fb9c13a3bf0eaf21c45f` (978 bytes)
 
 ## contract_code
-- `src/brain_tumor/contracts.py` `b5027f85eea856d22d2a9ef404ac8e1720ba1e02125436cfd5983ee419133ae9` (8985 bytes)
-- `src/brain_tumor/inference/service.py` `8962141f18bb399a81dbaa2c1095d0f094b1b5b9d3c91674803b6cc88bfc4fdb` (22716 bytes)
+- `src/brain_tumor/contracts.py` `b29bcb9527cb135b670e78c855eeb99bdce7d66d5da9b75b248131097ff9da1b` (9143 bytes)
+- `src/brain_tumor/inference/service.py` `fe2fbad201ac9951a8879c8e5fb95fe041ff5bb9590dada30aff75bf1f0fe24d` (24639 bytes)
 - `src/brain_tumor/preprocessing/pipeline.py` `d5a49ba17bf9b28004883ecbd953277243b1f46fa241ae503f129bf77a450972` (3148 bytes)
 - `src/brain_tumor/localization/extract.py` `2d05aacd46f5a627e27b79f0788d11728d668c44e144791cb14d0f0854e8df61` (2006 bytes)
-- `src/brain_tumor/quality/gate.py` `7d82d2e7ab1e3d2ba366efe39920f97834d047e6a97c9bbcd4c602fd2e85e196` (3850 bytes)
+- `src/brain_tumor/quality/gate.py` `e3a72b2d5457c8a8de1189b0f11cd68400b84f36a0374258cf487442c3a854fc` (3738 bytes)
 - `src/brain_tumor/reliability/engine.py` `fcb5476a1fca2f911dc7484ce3c4d7a6090b0ef71ef5a35dee6e3ee893db0d17` (4017 bytes)
-- `src/brain_tumor/explain/gradcam.py` `7d851a2fe8fb7fce344032fa160e049d4a53651ce04ac393f15b70484ac9f1b7` (4175 bytes)
+- `src/brain_tumor/explain/gradcam.py` `c90c2c2f586617ec854bbfd511a89f2917af6bd9585f0a1509b9870feeb7e4c6` (4186 bytes)
 - `src/brain_tumor/explain/report.py` `e2ee03472eb2fb1bbd1a9443d6362052193ac8cc123729081d51840f70be7a28` (1971 bytes)
-- `app/api/main.py` `600a9c0e74da17d114891e8c357801c925a8675f8bc68a72ba0a09961a6e6917` (29730 bytes)
-- `app/streamlit/app.py` `cc56404c6cc4e56a71865ec5927e2d5467b19ac087c7f42774eec474a4c26ed8` (19937 bytes)
+- `app/api/main.py` `262b9ebc12f79e5d8d3c0da4d59dfe0739320cc0aa021dc63c2a037149a761b2` (13706 bytes)
+- `app/streamlit/app.py` `ee636a24fd80166a41a740beefd5e4dd05a9d92238c3d2184e640a040cb6527c` (20018 bytes)
 
 ## Status
 - SB-1 submission-ready fallback: CLS-001 + SEG-001 + UNC-001 (descriptive) + ROB-001 (documented variant) + FP16/autocast.
