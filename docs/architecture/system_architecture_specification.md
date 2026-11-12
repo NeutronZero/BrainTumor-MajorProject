@@ -26,6 +26,7 @@
 | **1.3** | September 2026 | Documentation Maintenance (`final-001` branch HEAD) | Final forensic verification pass: §31 diagram terminology alignment, §24.2 cross-reference correction, T5/T7 test suite consolidation clarification (§23.2), and maintenance lineage header refinement. |
 | **1.4** | September 2026 | Documentation Maintenance (`final-001` branch) | Forensic correction pass, zero code/weight/config/interface changes: localization threshold/connectivity/bbox/area semantics (§11, §31.3); Dice smoothing, scheduler floor, AdamW betas, epoch provenance (§9–§10); softmax, UNC F1, OFF exception, REL None nuance, healthy invariant, EXPL dynamic target (§12, §14–§17); CI/test counts/tolerance/env, validation provenance, §31 hardware/numerics notes (§23–§24, §31). |
 | **1.5** | September 2026 | Engineering Increment (`REL-002`, `b4a002a`) | Production boundary hardening + UI evolution (first interface-code revision since FINAL-001): `/analyze_batch` resource bounds and middleware-level metric accounting (§19); dependency-reproducibility repair (unresolvable lock proven by clean-venv install; `filetype`, `prometheus-client`, `python-multipart` declared); `/health` TTL-cached integrity report; Streamlit UI rebuild preserving frozen contracts (§20); container deployment profile with daemon-free boot proof, build UNVERIFIED (§22.1); release lineage extension (§26); CI baseline update to Python 3.14 + coverage gate (§23). Full evidence: `docs/rel002_gate_report.md`. |
+| **1.6** | November 2026 | UI & API Modular Architecture Update | Modern Clinical Research Workstation integration (React 19, TypeScript, Vite, Tailwind CSS v4) in `frontend/`; FastAPI modular router partition (`routers/classification.py`, `routers/segmentation.py`, `routers/analysis.py`, `dependencies.py`); pre-parse content-length guard and layered middleware registration; test suite expansion to 149 tests; release manifest verification synchronized (35/35 OK). |
 
 ---
 
@@ -879,17 +880,61 @@ flowchart TD
 
 Three REL-002 mechanisms live at the transport layer (`app/api/main.py`):
 
-1. **Batch Resource Bounds (`/analyze_batch`):** Requests are bounded at max 8 files, 32 MB aggregate declared bytes, and 64 MP aggregate decoded pixels. The file-count and aggregate-byte gates execute *before any request body is read* (declared part sizes come from multipart headers), and the decoded-pixel budget increments during decode — rejections return a typed `413` envelope before any inference work. Per-image defenses (10 MB limit, 32 MP decompression-bomb guard) remain in force for every file.
+1. **Batch Resource Bounds (`/analyze_batch`):** Requests are bounded at max 16 files, 32 MB aggregate declared bytes, and 64 MP aggregate decoded pixels. The file-count and aggregate-byte gates execute *before any request body is read* (declared part sizes come from multipart headers), and the decoded-pixel budget increments during decode — rejections return a typed `413` envelope before any inference work. Per-image defenses (10 MB limit, 32 MP decompression-bomb guard) remain in force for every file.
 2. **Middleware-Level Metric Accounting:** `INFERENCE_REQUESTS` is incremented exclusively by `RequestIDMiddleware` at the terminal HTTP status for the nine inference endpoints (`/health` and `/metrics` excluded). Moving accounting out of handlers (35 in-handler call sites removed) makes the "exactly one observation per request" invariant enforceable for *all* terminal statuses — including FastAPI validation rejections (`422`) that never reach handler code, which the in-handler scheme structurally could not observe.
 3. **Declared Dependency Surface:** `filetype` (MIME-sniffing defense), `prometheus-client` (`/metrics`), and `python-multipart` (multipart/form-data parsing for every `UploadFile` endpoint) are declared runtime dependencies pinned in `requirements.lock`. The multipart dependency is load-bearing: its absence passes application import but fails every upload at runtime in a fresh environment.
 
 Additionally, the `/health` integrity block is served from a 300-second TTL cache: the tracked artifacts total ~600 MB, and rehashing on every probe made `/health` unusable as a liveness check. Full rehash remains available via `scripts/release/build_manifest.py`.
 
+### 19.2 Modular Router Decomposition & Middleware Stack
+
+At Revision 1.6, the FastAPI service was refactored from a monolithic file into modular routers with centralized dependency injection:
+- `app/api/routers/classification.py`: Encapsulates `/classify`, `/analyze`, and `/analyze_batch`.
+- `app/api/routers/segmentation.py`: Encapsulates `/segment` and `/localize`.
+- `app/api/routers/analysis.py`: Encapsulates `/quality`, `/consistency`, `/reliability`, and `/explain`.
+- `app/api/dependencies.py`: Houses `get_service()` dependency provider, bounded byte streaming (`_read_bounded`), image validation/decoding, and disclaimer injection.
+- `app/api/main.py`: Maintains `/health`, `/metrics`, and assembles the 5-tier middleware stack registered in strict inside-out execution order:
+  1. `ContentLengthGuardMiddleware`: Rejects declared bodies exceeding 33 MB pre-parse.
+  2. `InferenceTimeoutMiddleware`: Enforces `BT_INFERENCE_TIMEOUT` (120s default) with concurrency cap `BT_MAX_CONCURRENT_INFERENCE` (64 default).
+  3. `AuthRateLimitMiddleware`: Enforces bearer authentication (`BT_API_TOKEN`) and per-IP fixed-window rate limiter (`BT_RATE_LIMIT`, 120/min default).
+  4. `RequestIDMiddleware`: Sanitizes and propagates client request IDs, recording terminal Prometheus metrics.
+  5. `SecurityHeadersMiddleware`: Outermost middleware ensuring security headers (CSP, HSTS, frame denial, nosniff, no-store) apply to every response including early-exit error envelopes (401, 429, 503, 504).
+
 ---
 
-## 20. STREAMLIT GRAPHICAL USER INTERFACE ARCHITECTURE
+## 20. USER INTERFACE ARCHITECTURE: REACT WORKSTATION & STREAMLIT EXPLORER
 
-The web frontend (`app/streamlit/app.py`) provides an interactive interface for model inspection.
+The platform provides dual user interfaces addressing distinct engineering and demonstration use cases: a modern clinical research workstation (`frontend/`) and an in-process interactive explorer (`app/streamlit/`).
+
+### 20.1 React Clinical Research Workstation (`frontend/`)
+
+The primary frontend is built with React 19, TypeScript, Vite, and Tailwind CSS v4, communicating with the backend over HTTP REST (`/api` reverse proxy):
+
+```mermaid
+flowchart TD
+    User([Researcher / Reviewer]) --> WebApp["React 19 Workstation (Vite + Tailwind CSS v4)"]
+    WebApp --> Gallery["Test Preset Gallery<br/>(Retrospective BRISC Split Samples)"]
+    WebApp --> Upload["File Upload & Drag-and-Drop"]
+    
+    Upload --> APIClient["API Client (src/api.ts) -> POST /api/explain"]
+    Gallery --> APIClient
+    
+    APIClient --> StateBadge["SystemStateBadge Component<br/>(HEALTHY / TUMOR LOCALIZED / UNCERTAIN / DEGRADED)"]
+    APIClient --> Confidence["Calibrated Confidence Gauge<br/>(4-Class Probability Distribution)"]
+    APIClient --> Observers["ObserverTile Components<br/>- Quality Verification (Q01-Q09)<br/>- Consistency Agreement (UNC-001)<br/>- Reliability Assessment (REL-001)"]
+    APIClient --> ExplView["ExplainViewer Component<br/>- Original MRI Slice<br/>- Grad-CAM Heatmap Overlay<br/>- ResNet U-Net Segmentation Mask Overlay<br/>- CAM Mass Inside Bounding Box"]
+    APIClient --> Disclaimer["DisclaimerBanner Component<br/>(Persistent Medical AI Governance Notice)"]
+```
+
+#### Key Architecture Principles of the Workstation:
+1. **Verdict-First Information Hierarchy:** Immediately displays the synthesized system status badge (`HEALTHY`, `TUMOR LOCALIZED`, `TUMOR UNLOCALIZED`, `UNCERTAIN`, `DEGRADED`) following frozen precedence rules, preventing premature interpretation of low-confidence probabilities.
+2. **Multi-Observer Telemetry:** Explicitly separates primary predictions from descriptive observer signals across dedicated cards for Quality (Q01–Q09), Perturbation Consistency (\(K=8, \sigma=0.05\)), and Reliability synthesis.
+3. **Multi-Modal Visual Auditing:** Renders synchronized side-by-side slices comparing raw MRI input against Grad-CAM feature attribution and predicted segmentation boundaries, reporting quantitative CAM mass within localization bounds.
+4. **Persistent Governance Notice:** Displays medical AI safety boundaries and non-clinical research prototype notices on every viewport and exported report.
+
+### 20.2 Streamlit Graphical User Interface Explorer (`app/streamlit/app.py`)
+
+The lightweight Streamlit application serves as an in-process diagnostic tool for local development and offline inspection.
 
 ```mermaid
 flowchart TD
@@ -915,9 +960,9 @@ flowchart TD
     ExecExplain --> RenderExplain["Explanation Tab:<br/>1. All Standard Analyze Metrics<br/>2. Grad-CAM Overlay (features.7.2.block.0)<br/>3. Segmentation Mask Alpha Overlay<br/>4. CAM Mass in Bbox Statistic"]
 ```
 
-### UI Design Principles (updated at revision 1.5)
-1. **Direct In-Memory Invocation:** The UI imports `InferenceService` directly. It avoids HTTP loopback calls to localhost, eliminating connection overhead, serializing bottlenecks, and port contention.
-2. **Clear Provenance Labeling:** The UI explicitly separates primary model inferences from diagnostic observer signals, labeling the latter with non-clinical disclaimers.
+### UI Design Principles (updated at revision 1.6)
+1. **Direct In-Memory Invocation:** The Streamlit UI imports `InferenceService` directly. It avoids HTTP loopback calls to localhost, eliminating connection overhead, serializing bottlenecks, and port contention.
+2. **Clear Provenance Labeling:** Both UIs explicitly separate primary model inferences from diagnostic observer signals, labeling the latter with non-clinical disclaimers.
 3. **Session Persistence:** Results are cached in `st.session_state` and re-rendered across Streamlit reruns; results no longer vanish when any widget interaction triggers a script re-execution.
 4. **Upload-Coupled Caching:** A new upload invalidates the previous render path — stale results never silently represent a different image.
 5. **Styled Result Presentation:** Confidence is rendered as a progress bar plus per-class accent chips; the frozen error envelopes, empty/unavailable segmentation branches, and standing disclaimer are preserved verbatim.
