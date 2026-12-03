@@ -1,4 +1,6 @@
 import React from 'react';
+import { cn } from '../lib/utils';
+import { Card } from './ui/Card';
 
 interface ObserverTileProps {
   label: string;
@@ -8,31 +10,31 @@ interface ObserverTileProps {
 }
 
 const STATUS_MAP = {
-  good: { dot: 'bg-emerald-400', border: 'border-emerald-500/20', text: 'text-emerald-400' },
-  warning: { dot: 'bg-amber-400', border: 'border-amber-500/20', text: 'text-amber-400' },
-  alert: { dot: 'bg-rose-400', border: 'border-rose-500/20', text: 'text-rose-400' },
-  neutral: { dot: 'bg-slate-400', border: 'border-slate-700/50', text: 'text-slate-300' },
+  good: { dot: 'bg-mint', border: 'border-mint-dim/60' },
+  warning: { dot: 'bg-amber-400', border: 'border-amber-500/25' },
+  alert: { dot: 'bg-rose-400', border: 'border-rose-500/25' },
+  neutral: { dot: 'bg-ink-muted', border: 'border-border-hairline' },
 };
 
 export const ObserverTile: React.FC<ObserverTileProps> = ({ label, value, detail, status }) => {
   const conf = STATUS_MAP[status] || STATUS_MAP.neutral;
 
   return (
-    <div className={`p-4 rounded-xl bg-slate-900/80 border ${conf.border} backdrop-blur-sm shadow-md flex flex-col justify-between`}>
+    <Card className={cn('p-4 flex flex-col justify-between', conf.border)}>
       <div className="flex items-center gap-2">
-        <span className={`w-2 h-2 rounded-full ${conf.dot} animate-pulse`} />
-        <span className="text-[11px] font-bold tracking-widest text-slate-400 uppercase">
+        <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', conf.dot)} aria-hidden="true" />
+        <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
           {label}
         </span>
       </div>
-      <div className="mt-2.5">
-        <div className="text-xl font-bold text-slate-100 tracking-tight">
+      <div className="mt-3">
+        <div className="font-display text-lg font-bold text-ink-strong tracking-tight tabular-nums">
           {value}
         </div>
-        <div className="text-xs text-slate-400 mt-1 truncate" title={detail}>
+        <div className="text-xs text-ink-muted mt-1 leading-snug" title={detail}>
           {detail}
         </div>
       </div>
-    </div>
+    </Card>
   );
 };
